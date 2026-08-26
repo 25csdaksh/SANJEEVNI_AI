@@ -21,6 +21,7 @@ import { UsersModule } from './users/users.module';
 import { PatientsModule } from './patients/patients.module';
 import { DoctorsModule } from './doctors/doctors.module';
 import { DepartmentsModule } from './departments/departments.module';
+import { ProfileModule } from './profile/profile.module';
 import { QueueModule } from './jobs/queue.module';
 
 @Module({
@@ -38,6 +39,7 @@ import { QueueModule } from './jobs/queue.module';
     PatientsModule,
     DoctorsModule,
     DepartmentsModule,
+    ProfileModule,
   ],
   providers: [
     {

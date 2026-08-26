@@ -26,6 +26,8 @@ model User {
 
   @@index([email])
   @@index([roleId])
+  @@index([firstName, lastName])
+  @@index([phone])
   @@map("users")
 }
 
@@ -69,6 +71,7 @@ model Patient {
   patientId        String    @unique
   dob              DateTime?
   gender           String?
+  bloodGroup       String?
   phone            String?
   emergencyContact String?
   address          String?
@@ -77,6 +80,8 @@ model Patient {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([patientId])
+  @@index([phone])
   @@map("patients")
 }
 
@@ -94,6 +99,9 @@ model Doctor {
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
+  @@index([doctorId])
+  @@index([specialization])
+  @@index([departmentId])
   @@map("doctors")
 }
 
@@ -107,5 +115,6 @@ model Department {
 
   doctors Doctor[]
 
+  @@index([name])
   @@map("departments")
 }

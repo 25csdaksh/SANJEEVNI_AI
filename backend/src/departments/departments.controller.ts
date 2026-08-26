@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { DepartmentsService } from './departments.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
+import { UpdateDepartmentDto } from './dto/update-department.dto';
+import { DepartmentQueryDto } from './dto/department-query.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RoleType } from '../common/constants/roles.enum';
@@ -13,10 +15,10 @@ export class DepartmentsController {
 
   @Public()
   @Get()
-  @ApiOperation({ summary: 'Get all hospital departments (Public)' })
-  @ApiResponse({ status: 200, description: 'List of departments' })
-  async findAll() {
-    return this.departmentsService.findAll();
+  @ApiOperation({ summary: 'Get all hospital departments with pagination & search (Public)' })
+  @ApiResponse({ status: 200, description: 'Paginated list of departments' })
+  async findAll(@Query() query: DepartmentQueryDto) {
+    return this.departmentsService.findAll(query);
   }
 
   @Public()
@@ -31,8 +33,26 @@ export class DepartmentsController {
   @ApiBearerAuth()
   @Roles(RoleType.SUPER_ADMIN, RoleType.ADMIN)
   @ApiOperation({ summary: 'Create a new department (Admin only)' })
-  @ApiResponse({ status: 201, description: 'Department created' })
+  @ApiResponse({ status: 201, description: 'Department created successfully' })
   async create(@Body() dto: CreateDepartmentDto) {
     return this.departmentsService.create(dto);
+  }
+
+  @Patch(':id')
+  @ApiBearerAuth()
+  @Roles(RoleType.SUPER_ADMIN, RoleType.ADMIN)
+  @ApiOperation({ summary: 'Update department details (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Department updated successfully' })
+  async update(@Param('id') id: string, @Body() dto: UpdateDepartmentDto) {
+    return this.departmentsService.update(id, dto);
+  }
+
+  @Delete(':id')
+  @ApiBearerAuth()
+  @Roles(RoleType.SUPER_ADMIN, RoleType.ADMIN)
+  @ApiOperation({ summary: 'Delete or deactivate a department (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Department deleted/deactivated' })
+  async remove(@Param('id') id: string) {
+    return this.departmentsService.remove(id);
   }
 }
