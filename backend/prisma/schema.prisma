@@ -28,6 +28,13 @@ enum MedicalRecordStatus {
   AMENDED
 }
 
+enum PrescriptionStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -103,6 +110,7 @@ model Patient {
   user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   appointments   Appointment[]
   medicalRecords MedicalRecord[]
+  prescriptions  Prescription[]
 
   @@index([patientId])
   @@index([phone])
@@ -124,6 +132,7 @@ model Doctor {
   department     Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   appointments   Appointment[]
   medicalRecords MedicalRecord[]
+  prescriptions  Prescription[]
 
   @@index([doctorId])
   @@index([specialization])
@@ -168,6 +177,7 @@ model Appointment {
   department    Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   createdBy     User           @relation("CreatedAppointments", fields: [createdById], references: [id], onDelete: Restrict)
   medicalRecord MedicalRecord?
+  prescriptions Prescription[]
 
   @@index([patientId])
   @@index([doctorId])
@@ -202,9 +212,10 @@ model MedicalRecord {
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
 
-  patient     Patient     @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  doctor      Doctor      @relation(fields: [doctorId], references: [id], onDelete: Restrict)
-  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor       Doctor        @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointment  Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  prescription Prescription?
 
   @@index([patientId])
   @@index([doctorId])
@@ -212,4 +223,56 @@ model MedicalRecord {
   @@index([patientId, createdAt])
   @@index([doctorId, createdAt])
   @@map("medical_records")
+}
+
+model Prescription {
+  id                 String             @id @default(uuid())
+  prescriptionNumber String             @unique
+  patientId          String
+  doctorId           String
+  appointmentId      String
+  medicalRecordId    String             @unique
+  status             PrescriptionStatus @default(ACTIVE)
+  notes              String?
+  cancellationReason String?
+  issuedAt           DateTime           @default(now())
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  patient       Patient            @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor        Doctor             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointment   Appointment        @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  medicalRecord MedicalRecord      @relation(fields: [medicalRecordId], references: [id], onDelete: Restrict)
+  items         PrescriptionItem[]
+
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([appointmentId])
+  @@index([medicalRecordId])
+  @@index([status])
+  @@index([issuedAt])
+  @@index([patientId, issuedAt])
+  @@index([doctorId, issuedAt])
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id             String   @id @default(uuid())
+  prescriptionId String
+  medicineName   String
+  genericName    String?
+  dosage         String
+  frequency      String
+  duration       String
+  route          String?
+  quantity       Int      @default(1)
+  instructions   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([prescriptionId])
+  @@index([medicineName])
+  @@map("prescription_items")
 }
