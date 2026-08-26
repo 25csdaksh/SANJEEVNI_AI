@@ -7,6 +7,21 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  RESCHEDULED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum AppointmentType {
+  IN_PERSON
+  TELEMEDICINE
+  FOLLOW_UP
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -20,9 +35,10 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  role    Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  patient Patient?
-  doctor  Doctor?
+  role         Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  patient      Patient?
+  doctor       Doctor?
+  appointments Appointment[] @relation("CreatedAppointments")
 
   @@index([email])
   @@index([roleId])
@@ -78,7 +94,8 @@ model Patient {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
 
   @@index([patientId])
   @@index([phone])
@@ -96,8 +113,9 @@ model Doctor {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department   Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  appointments Appointment[]
 
   @@index([doctorId])
   @@index([specialization])
@@ -113,8 +131,40 @@ model Department {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  doctors Doctor[]
+  doctors      Doctor[]
+  appointments Appointment[]
 
   @@index([name])
   @@map("departments")
+}
+
+model Appointment {
+  id                 String            @id @default(uuid())
+  appointmentNumber  String            @unique
+  patientId          String
+  doctorId           String
+  departmentId       String
+  scheduledStart     DateTime
+  scheduledEnd       DateTime
+  status             AppointmentStatus @default(PENDING)
+  type               AppointmentType   @default(IN_PERSON)
+  reason             String?
+  notes              String?
+  cancellationReason String?
+  createdById        String
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  patient    Patient    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor     Doctor     @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  createdBy  User       @relation("CreatedAppointments", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([departmentId])
+  @@index([status])
+  @@index([scheduledStart, scheduledEnd])
+  @@index([doctorId, scheduledStart, scheduledEnd])
+  @@map("appointments")
 }
