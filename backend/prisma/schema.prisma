@@ -237,6 +237,29 @@ enum FluidType {
   OUTPUT
 }
 
+enum DischargeRequestStatus {
+  REQUESTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum DischargeSummaryStatus {
+  DRAFT
+  FINAL
+  AMENDED
+  CANCELLED
+}
+
+enum ConditionAtDischarge {
+  STABLE
+  IMPROVED
+  UNCHANGED
+  CRITICAL
+  OTHER
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -272,6 +295,11 @@ model User {
   recordedFluids             PatientFluidRecord[]       @relation("FluidRecorder")
   handoversFrom              NursingHandover[]          @relation("HandoverFrom")
   handoversTo                NursingHandover[]          @relation("HandoverTo")
+  requestedDischarges        DischargeRequest[]         @relation("DischargeRequester")
+  reviewedDischarges         DischargeRequest[]         @relation("DischargeReviewer")
+  preparedDischargeSummaries DischargeSummary[]         @relation("SummaryPreparer")
+  approvedDischargeSummaries DischargeSummary[]         @relation("SummaryApprover")
+  updatedChecklists          DischargeChecklist[]       @relation("ChecklistUpdater")
 
   @@index([email])
   @@index([roleId])
@@ -327,19 +355,21 @@ model Patient {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  user           User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  appointments   Appointment[]
-  medicalRecords MedicalRecord[]
-  prescriptions  Prescription[]
-  labOrders      LabOrder[]
-  dispensings    Dispensing[]
-  invoices       Invoice[]
-  admissions     Admission[]
-  vitals         PatientVital[]
-  nursingNotes   NursingNote[]
-  careTasks      NursingCareTask[]
-  medications    MedicationAdministration[]
-  fluidRecords   PatientFluidRecord[]
+  user               User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments       Appointment[]
+  medicalRecords     MedicalRecord[]
+  prescriptions      Prescription[]
+  labOrders          LabOrder[]
+  dispensings        Dispensing[]
+  invoices           Invoice[]
+  admissions         Admission[]
+  vitals             PatientVital[]
+  nursingNotes       NursingNote[]
+  careTasks          NursingCareTask[]
+  medications        MedicationAdministration[]
+  fluidRecords       PatientFluidRecord[]
+  dischargeRequests  DischargeRequest[]
+  dischargeSummaries DischargeSummary[]
 
   @@index([patientId])
   @@index([phone])
@@ -357,13 +387,14 @@ model Doctor {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department     Department?     @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  appointments   Appointment[]
-  medicalRecords MedicalRecord[]
-  prescriptions  Prescription[]
-  labOrders      LabOrder[]
-  admissions     Admission[]
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department         Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  appointments       Appointment[]
+  medicalRecords     MedicalRecord[]
+  prescriptions      Prescription[]
+  labOrders          LabOrder[]
+  admissions         Admission[]
+  dischargeSummaries DischargeSummary[]
 
   @@index([doctorId])
   @@index([specialization])
@@ -1026,6 +1057,9 @@ model Admission {
   careTasks          NursingCareTask[]
   medications        MedicationAdministration[]
   fluidRecords       PatientFluidRecord[]
+  dischargeRequests  DischargeRequest[]
+  dischargeSummary   DischargeSummary?
+  dischargeChecklist DischargeChecklist?
 
   @@index([admissionNumber])
   @@index([patientId])
@@ -1237,4 +1271,98 @@ model NursingHandover {
   @@index([toNurseId])
   @@index([handoverDate])
   @@map("nursing_handovers")
+}
+
+model DischargeRequest {
+  id            String                 @id @default(uuid())
+  admissionId   String
+  patientId     String
+  requestedById String
+  requestedAt   DateTime               @default(now())
+  reason        String
+  status        DischargeRequestStatus @default(REQUESTED)
+  reviewedById  String?
+  reviewedAt    DateTime?
+  notes         String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  admission   Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient     Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  requestedBy User      @relation("DischargeRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy  User?     @relation("DischargeReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([admissionId])
+  @@index([patientId])
+  @@index([status])
+  @@index([requestedAt])
+  @@map("discharge_requests")
+}
+
+model DischargeSummary {
+  id                   String                 @id @default(uuid())
+  summaryNumber        String                 @unique
+  admissionId          String                 @unique
+  patientId            String
+  doctorId             String
+  admissionDate        DateTime
+  dischargeDate        DateTime?
+  admissionReason      String
+  finalDiagnosis       String
+  secondaryDiagnosis   String?
+  clinicalSummary      String
+  treatmentSummary     String
+  procedureSummary     String?
+  investigationSummary String?
+  hospitalCourse       String?
+  conditionAtDischarge ConditionAtDischarge   @default(STABLE)
+  followUpInstructions String?
+  dietAdvice           String?
+  activityAdvice       String?
+  warningSigns         String?
+  dischargeNotes       String?
+  status               DischargeSummaryStatus @default(DRAFT)
+  preparedById         String
+  approvedById         String?
+  preparedAt           DateTime               @default(now())
+  approvedAt           DateTime?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  admission  Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient    Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor     Doctor    @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  preparedBy User      @relation("SummaryPreparer", fields: [preparedById], references: [id], onDelete: Restrict)
+  approvedBy User?     @relation("SummaryApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([summaryNumber])
+  @@index([admissionId])
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([status])
+  @@map("discharge_summaries")
+}
+
+model DischargeChecklist {
+  id                          String   @id @default(uuid())
+  admissionId                 String   @unique
+  clinicalSummaryDone         Boolean  @default(false)
+  finalDiagnosisDone          Boolean  @default(false)
+  medicationInstructionsDone Boolean  @default(false)
+  followUpInstructionsDone   Boolean  @default(false)
+  labReviewDone               Boolean  @default(false)
+  billingCleared              Boolean  @default(false)
+  patientEducationDone        Boolean  @default(false)
+  belongingsChecked           Boolean  @default(false)
+  bedReleaseReady             Boolean  @default(false)
+  notes                       String?
+  updatedById                 String?
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  admission Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  updatedBy User?     @relation("ChecklistUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([admissionId])
+  @@map("discharge_checklists")
 }
