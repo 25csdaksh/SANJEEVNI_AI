@@ -28,6 +28,7 @@ import { PrescriptionsModule } from './prescriptions/prescriptions.module';
 import { LaboratoryModule } from './laboratory/laboratory.module';
 import { PharmacyModule } from './pharmacy/pharmacy.module';
 import { BillingModule } from './billing/billing.module';
+import { InpatientModule } from './inpatient/inpatient.module';
 import { QueueModule } from './jobs/queue.module';
 
 @Module({
@@ -52,6 +53,7 @@ import { QueueModule } from './jobs/queue.module';
     LaboratoryModule,
     PharmacyModule,
     BillingModule,
+    InpatientModule,
   ],
   providers: [
     {

@@ -144,6 +144,51 @@ enum RefundStatus {
   FAILED
 }
 
+enum WardType {
+  GENERAL
+  ICU
+  EMERGENCY
+  PEDIATRIC
+  MATERNITY
+  PRIVATE
+  SEMI_PRIVATE
+  OTHER
+}
+
+enum RoomType {
+  GENERAL
+  PRIVATE
+  SEMI_PRIVATE
+  ICU
+  ISOLATION
+  OTHER
+}
+
+enum BedStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  MAINTENANCE
+  OUT_OF_SERVICE
+}
+
+enum AdmissionType {
+  EMERGENCY
+  ELECTIVE
+  TRANSFER
+  OBSERVATION
+  OTHER
+}
+
+enum AdmissionStatus {
+  PENDING
+  ADMITTED
+  TRANSFERRED
+  DISCHARGE_PENDING
+  DISCHARGED
+  CANCELLED
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -167,6 +212,8 @@ model User {
   createdInvoices    Invoice[]          @relation("CreatedInvoices")
   recordedPayments   Payment[]          @relation("RecordedPayments")
   processedRefunds   Refund[]           @relation("ProcessedRefunds")
+  createdAdmissions  Admission[]        @relation("CreatedAdmissions")
+  transferredBeds    BedTransfer[]      @relation("TransferredBy")
 
   @@index([email])
   @@index([roleId])
@@ -229,6 +276,7 @@ model Patient {
   labOrders      LabOrder[]
   dispensings    Dispensing[]
   invoices       Invoice[]
+  admissions     Admission[]
 
   @@index([patientId])
   @@index([phone])
@@ -252,6 +300,7 @@ model Doctor {
   medicalRecords MedicalRecord[]
   prescriptions  Prescription[]
   labOrders      LabOrder[]
+  admissions     Admission[]
 
   @@index([doctorId])
   @@index([specialization])
@@ -269,6 +318,8 @@ model Department {
 
   doctors      Doctor[]
   appointments Appointment[]
+  wards        Ward[]
+  admissions   Admission[]
 
   @@index([name])
   @@map("departments")
@@ -807,4 +858,132 @@ model Refund {
   @@index([refundNumber])
   @@index([paymentId])
   @@map("refunds")
+}
+
+model Ward {
+  id           String   @id @default(uuid())
+  wardCode     String   @unique
+  name         String
+  departmentId String?
+  wardType     WardType @default(GENERAL)
+  floor        String?
+  capacity     Int      @default(10)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  rooms      Room[]
+  admissions Admission[]
+
+  @@index([wardCode])
+  @@index([departmentId])
+  @@index([wardType])
+  @@map("wards")
+}
+
+model Room {
+  id         String   @id @default(uuid())
+  roomNumber String
+  wardId     String
+  roomType   RoomType @default(GENERAL)
+  floor      String?
+  capacity   Int      @default(1)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  ward       Ward        @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  beds       Bed[]
+  admissions Admission[]
+
+  @@unique([wardId, roomNumber])
+  @@index([wardId])
+  @@index([roomNumber])
+  @@index([roomType])
+  @@map("rooms")
+}
+
+model Bed {
+  id        String    @id @default(uuid())
+  bedNumber String
+  roomId    String
+  status    BedStatus @default(AVAILABLE)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  room          Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  admissions    Admission[]
+  transfersFrom BedTransfer[] @relation("FromBed")
+  transfersTo   BedTransfer[] @relation("ToBed")
+
+  @@unique([roomId, bedNumber])
+  @@index([roomId])
+  @@index([bedNumber])
+  @@index([status])
+  @@map("beds")
+}
+
+model Admission {
+  id                    String          @id @default(uuid())
+  admissionNumber       String          @unique
+  patientId             String
+  doctorId              String
+  departmentId          String
+  wardId                String
+  roomId                String
+  bedId                 String
+  admissionType         AdmissionType   @default(ELECTIVE)
+  status                AdmissionStatus @default(ADMITTED)
+  admissionDate         DateTime        @default(now())
+  expectedDischargeDate DateTime?
+  reason                String
+  diagnosis             String?
+  notes                 String?
+  dischargedAt          DateTime?
+  createdById           String
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  patient    Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor     Doctor        @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  department Department    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  ward       Ward          @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  room       Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  bed        Bed           @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  createdBy  User          @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: Restrict)
+  transfers  BedTransfer[]
+
+  @@index([admissionNumber])
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([departmentId])
+  @@index([wardId])
+  @@index([roomId])
+  @@index([bedId])
+  @@index([status])
+  @@index([admissionDate])
+  @@map("admissions")
+}
+
+model BedTransfer {
+  id              String   @id @default(uuid())
+  admissionId     String
+  fromBedId       String
+  toBedId         String
+  reason          String
+  notes           String?
+  transferredById String
+  transferredAt   DateTime @default(now())
+
+  admission     Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  fromBed       Bed       @relation("FromBed", fields: [fromBedId], references: [id], onDelete: Restrict)
+  toBed         Bed       @relation("ToBed", fields: [toBedId], references: [id], onDelete: Restrict)
+  transferredBy User      @relation("TransferredBy", fields: [transferredById], references: [id], onDelete: Restrict)
+
+  @@index([admissionId])
+  @@index([fromBedId])
+  @@index([toBedId])
+  @@map("bed_transfers")
 }
