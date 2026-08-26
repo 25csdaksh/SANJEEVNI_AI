@@ -189,6 +189,54 @@ enum AdmissionStatus {
   CANCELLED
 }
 
+enum ShiftType {
+  MORNING
+  AFTERNOON
+  NIGHT
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum NursingNoteType {
+  OBSERVATION
+  CARE_NOTE
+  PROGRESS_NOTE
+  SAFETY_NOTE
+  OTHER
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum MedicationAdminStatus {
+  SCHEDULED
+  ADMINISTERED
+  MISSED
+  REFUSED
+  HELD
+  CANCELLED
+}
+
+enum FluidType {
+  INTAKE
+  OUTPUT
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -202,18 +250,28 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  role               Role               @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  patient            Patient?
-  doctor             Doctor?
-  appointments       Appointment[]      @relation("CreatedAppointments")
-  verifiedLabResults LabResult[]        @relation("VerifiedResults")
-  stockTransactions  StockTransaction[] @relation("PerformedTransactions")
-  dispensings        Dispensing[]       @relation("DispensedBy")
-  createdInvoices    Invoice[]          @relation("CreatedInvoices")
-  recordedPayments   Payment[]          @relation("RecordedPayments")
-  processedRefunds   Refund[]           @relation("ProcessedRefunds")
-  createdAdmissions  Admission[]        @relation("CreatedAdmissions")
-  transferredBeds    BedTransfer[]      @relation("TransferredBy")
+  role                       Role                       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  patient                    Patient?
+  doctor                     Doctor?
+  appointments               Appointment[]              @relation("CreatedAppointments")
+  verifiedLabResults         LabResult[]                @relation("VerifiedResults")
+  stockTransactions          StockTransaction[]         @relation("PerformedTransactions")
+  dispensings                Dispensing[]               @relation("DispensedBy")
+  createdInvoices            Invoice[]                  @relation("CreatedInvoices")
+  recordedPayments           Payment[]                  @relation("RecordedPayments")
+  processedRefunds           Refund[]                   @relation("ProcessedRefunds")
+  createdAdmissions          Admission[]                @relation("CreatedAdmissions")
+  transferredBeds            BedTransfer[]              @relation("TransferredBy")
+  nurseAssignments           NursingAssignment[]        @relation("AssignedNurse")
+  createdNursingAssignments  NursingAssignment[]        @relation("AssignmentCreator")
+  recordedVitals             PatientVital[]             @relation("VitalRecorder")
+  nursingNotes               NursingNote[]              @relation("NurseNotes")
+  assignedTasks              NursingCareTask[]          @relation("AssignedTaskNurse")
+  completedTasks             NursingCareTask[]          @relation("CompletedTaskNurse")
+  administeredMedications    MedicationAdministration[] @relation("AdministeredBy")
+  recordedFluids             PatientFluidRecord[]       @relation("FluidRecorder")
+  handoversFrom              NursingHandover[]          @relation("HandoverFrom")
+  handoversTo                NursingHandover[]          @relation("HandoverTo")
 
   @@index([email])
   @@index([roleId])
@@ -269,7 +327,7 @@ model Patient {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   appointments   Appointment[]
   medicalRecords MedicalRecord[]
   prescriptions  Prescription[]
@@ -277,6 +335,11 @@ model Patient {
   dispensings    Dispensing[]
   invoices       Invoice[]
   admissions     Admission[]
+  vitals         PatientVital[]
+  nursingNotes   NursingNote[]
+  careTasks      NursingCareTask[]
+  medications    MedicationAdministration[]
+  fluidRecords   PatientFluidRecord[]
 
   @@index([patientId])
   @@index([phone])
@@ -444,9 +507,10 @@ model PrescriptionItem {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  prescription Prescription     @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
-  medicine     Medicine?        @relation(fields: [medicineId], references: [id], onDelete: SetNull)
+  prescription Prescription               @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicine     Medicine?                  @relation(fields: [medicineId], references: [id], onDelete: SetNull)
   dispensings  DispensingItem[]
+  medications  MedicationAdministration[]
 
   @@index([prescriptionId])
   @@index([medicineId])
@@ -872,9 +936,11 @@ model Ward {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  rooms      Room[]
-  admissions Admission[]
+  department        Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  rooms             Room[]
+  admissions        Admission[]
+  nursingAssignments NursingAssignment[]
+  handovers         NursingHandover[]
 
   @@index([wardCode])
   @@index([departmentId])
@@ -946,14 +1012,20 @@ model Admission {
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
 
-  patient    Patient       @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  doctor     Doctor        @relation(fields: [doctorId], references: [id], onDelete: Restrict)
-  department Department    @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  ward       Ward          @relation(fields: [wardId], references: [id], onDelete: Restrict)
-  room       Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
-  bed        Bed           @relation(fields: [bedId], references: [id], onDelete: Restrict)
-  createdBy  User          @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: Restrict)
-  transfers  BedTransfer[]
+  patient            Patient                    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor             Doctor                     @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  department         Department                 @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  ward               Ward                       @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  room               Room                       @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  bed                Bed                        @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  createdBy          User                       @relation("CreatedAdmissions", fields: [createdById], references: [id], onDelete: Restrict)
+  transfers          BedTransfer[]
+  nursingAssignments NursingAssignment[]
+  vitals             PatientVital[]
+  nursingNotes       NursingNote[]
+  careTasks          NursingCareTask[]
+  medications        MedicationAdministration[]
+  fluidRecords       PatientFluidRecord[]
 
   @@index([admissionNumber])
   @@index([patientId])
@@ -986,4 +1058,183 @@ model BedTransfer {
   @@index([fromBedId])
   @@index([toBedId])
   @@map("bed_transfers")
+}
+
+model NursingAssignment {
+  id           String           @id @default(uuid())
+  admissionId  String
+  nurseId      String
+  wardId       String
+  shift        ShiftType
+  startTime    DateTime
+  endTime      DateTime
+  status       AssignmentStatus @default(ACTIVE)
+  assignedById String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  admission  Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  nurse      User      @relation("AssignedNurse", fields: [nurseId], references: [id], onDelete: Restrict)
+  ward       Ward      @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  assignedBy User      @relation("AssignmentCreator", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([admissionId])
+  @@index([nurseId])
+  @@index([wardId])
+  @@index([shift])
+  @@index([status])
+  @@map("nursing_assignments")
+}
+
+model PatientVital {
+  id                     String    @id @default(uuid())
+  admissionId            String?
+  patientId              String
+  recordedById           String
+  temperature            Float?
+  heartRate              Int?
+  respiratoryRate        Int?
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  oxygenSaturation       Float?
+  weight                 Float?
+  height                 Float?
+  painScore              Int?
+  notes                  String?
+  recordedAt             DateTime  @default(now())
+  createdAt              DateTime  @default(now())
+
+  admission  Admission? @relation(fields: [admissionId], references: [id], onDelete: SetNull)
+  patient    Patient    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  recordedBy User       @relation("VitalRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([admissionId])
+  @@index([patientId])
+  @@index([recordedAt])
+  @@map("patient_vitals")
+}
+
+model NursingNote {
+  id          String          @id @default(uuid())
+  admissionId String
+  patientId   String
+  nurseId     String
+  noteType    NursingNoteType @default(CARE_NOTE)
+  content     String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  admission Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient   Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  nurse     User      @relation("NurseNotes", fields: [nurseId], references: [id], onDelete: Restrict)
+
+  @@index([admissionId])
+  @@index([patientId])
+  @@index([nurseId])
+  @@index([noteType])
+  @@map("nursing_notes")
+}
+
+model NursingCareTask {
+  id            String       @id @default(uuid())
+  admissionId   String
+  patientId     String
+  assignedToId  String?
+  title         String
+  description   String?
+  priority      TaskPriority @default(MEDIUM)
+  status        TaskStatus   @default(PENDING)
+  scheduledAt   DateTime?
+  completedAt   DateTime?
+  completedById String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  admission   Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient     Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  assignedTo  User?     @relation("AssignedTaskNurse", fields: [assignedToId], references: [id], onDelete: SetNull)
+  completedBy User?     @relation("CompletedTaskNurse", fields: [completedById], references: [id], onDelete: SetNull)
+
+  @@index([admissionId])
+  @@index([patientId])
+  @@index([assignedToId])
+  @@index([status])
+  @@index([priority])
+  @@map("nursing_care_tasks")
+}
+
+model MedicationAdministration {
+  id                 String                @id @default(uuid())
+  prescriptionItemId String
+  admissionId        String
+  patientId          String
+  administeredById   String?
+  scheduledAt        DateTime
+  administeredAt     DateTime?
+  status             MedicationAdminStatus @default(SCHEDULED)
+  dose               String?
+  route              String?
+  reason             String?
+  notes              String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  prescriptionItem PrescriptionItem @relation(fields: [prescriptionItemId], references: [id], onDelete: Restrict)
+  admission        Admission        @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient          Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  administeredBy   User?            @relation("AdministeredBy", fields: [administeredById], references: [id], onDelete: SetNull)
+
+  @@index([prescriptionItemId])
+  @@index([admissionId])
+  @@index([patientId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@map("medication_administrations")
+}
+
+model PatientFluidRecord {
+  id           String    @id @default(uuid())
+  admissionId  String
+  patientId    String
+  recordedById String
+  type         FluidType
+  volume       Float
+  unit         String    @default("ml")
+  source       String
+  notes        String?
+  recordedAt   DateTime  @default(now())
+  createdAt    DateTime  @default(now())
+
+  admission  Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  patient    Patient   @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  recordedBy User      @relation("FluidRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([admissionId])
+  @@index([patientId])
+  @@index([type])
+  @@index([recordedAt])
+  @@map("patient_fluid_records")
+}
+
+model NursingHandover {
+  id            String    @id @default(uuid())
+  wardId        String
+  fromNurseId   String
+  toNurseId     String
+  shift         ShiftType
+  handoverDate  DateTime  @default(now())
+  summary       String
+  criticalNotes String?
+  pendingTasks  String?
+  createdAt     DateTime  @default(now())
+
+  ward      Ward @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  fromNurse User @relation("HandoverFrom", fields: [fromNurseId], references: [id], onDelete: Restrict)
+  toNurse   User @relation("HandoverTo", fields: [toNurseId], references: [id], onDelete: Restrict)
+
+  @@index([wardId])
+  @@index([fromNurseId])
+  @@index([toNurseId])
+  @@index([handoverDate])
+  @@map("nursing_handovers")
 }

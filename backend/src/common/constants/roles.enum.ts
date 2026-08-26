@@ -8,4 +8,5 @@ export enum RoleType {
   PHARMACIST = 'PHARMACIST',
   LAB_STAFF = 'LAB_STAFF',
   INVENTORY_STAFF = 'INVENTORY_STAFF',
+  NURSE = 'NURSE',
 }
