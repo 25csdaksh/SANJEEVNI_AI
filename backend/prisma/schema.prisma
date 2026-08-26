@@ -70,6 +70,36 @@ enum LabPriority {
   STAT
 }
 
+enum StockTransactionType {
+  PURCHASE
+  DISPENSE
+  ADJUSTMENT
+  RETURN
+  EXPIRED
+}
+
+enum StockAdjustmentReason {
+  DAMAGE
+  EXPIRY
+  LOSS
+  CORRECTION
+  RETURN
+  OTHER
+}
+
+enum DispensingStatus {
+  PENDING
+  PARTIALLY_DISPENSED
+  DISPENSED
+  CANCELLED
+}
+
+enum PurchaseStatus {
+  PENDING
+  RECEIVED
+  CANCELLED
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -83,11 +113,13 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  role               Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  role               Role               @relation(fields: [roleId], references: [id], onDelete: Restrict)
   patient            Patient?
   doctor             Doctor?
-  appointments       Appointment[] @relation("CreatedAppointments")
-  verifiedLabResults LabResult[]   @relation("VerifiedResults")
+  appointments       Appointment[]      @relation("CreatedAppointments")
+  verifiedLabResults LabResult[]        @relation("VerifiedResults")
+  stockTransactions  StockTransaction[] @relation("PerformedTransactions")
+  dispensings        Dispensing[]       @relation("DispensedBy")
 
   @@index([email])
   @@index([roleId])
@@ -148,6 +180,7 @@ model Patient {
   medicalRecords MedicalRecord[]
   prescriptions  Prescription[]
   labOrders      LabOrder[]
+  dispensings    Dispensing[]
 
   @@index([patientId])
   @@index([phone])
@@ -284,6 +317,7 @@ model Prescription {
   appointment   Appointment        @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
   medicalRecord MedicalRecord      @relation(fields: [medicalRecordId], references: [id], onDelete: Restrict)
   items         PrescriptionItem[]
+  dispensings   Dispensing[]
 
   @@index([patientId])
   @@index([doctorId])
@@ -299,6 +333,7 @@ model Prescription {
 model PrescriptionItem {
   id             String   @id @default(uuid())
   prescriptionId String
+  medicineId     String?
   medicineName   String
   genericName    String?
   dosage         String
@@ -310,9 +345,12 @@ model PrescriptionItem {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  prescription Prescription     @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicine     Medicine?        @relation(fields: [medicineId], references: [id], onDelete: SetNull)
+  dispensings  DispensingItem[]
 
   @@index([prescriptionId])
+  @@index([medicineId])
   @@index([medicineName])
   @@map("prescription_items")
 }
@@ -344,7 +382,7 @@ model LabTest {
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
-  category LabTestCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  category   LabTestCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   orderItems LabOrderItem[]
 
   @@index([testCode])
@@ -429,4 +467,198 @@ model LabResult {
 
   @@index([labOrderItemId])
   @@map("lab_results")
+}
+
+model MedicineCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  medicines Medicine[]
+
+  @@index([name])
+  @@map("medicine_categories")
+}
+
+model Medicine {
+  id           String   @id @default(uuid())
+  medicineCode String   @unique
+  name         String
+  genericName  String?
+  categoryId   String
+  manufacturer String?
+  dosageForm   String?
+  strength     String?
+  unit         String?
+  reorderLevel Int      @default(10)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  category          MedicineCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  batches           MedicineBatch[]
+  prescriptionItems PrescriptionItem[]
+  purchaseItems     PurchaseItem[]
+  stockTransactions StockTransaction[]
+  dispensingItems   DispensingItem[]
+
+  @@index([medicineCode])
+  @@index([categoryId])
+  @@index([name])
+  @@index([genericName])
+  @@map("medicines")
+}
+
+model MedicineBatch {
+  id               String   @id @default(uuid())
+  medicineId       String
+  batchNumber      String
+  expiryDate       DateTime
+  purchasePrice    Float    @default(0.0)
+  sellingPrice     Float    @default(0.0)
+  quantity         Int      @default(0)
+  reservedQuantity Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  medicine          Medicine           @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  stockTransactions StockTransaction[]
+  dispensingItems   DispensingItem[]
+
+  @@unique([medicineId, batchNumber])
+  @@index([medicineId])
+  @@index([batchNumber])
+  @@index([expiryDate])
+  @@map("medicine_batches")
+}
+
+model Supplier {
+  id            String   @id @default(uuid())
+  name          String   @unique
+  contactPerson String?
+  phone         String?
+  email         String?
+  address       String?
+  taxId         String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchases Purchase[]
+
+  @@index([name])
+  @@map("suppliers")
+}
+
+model Purchase {
+  id             String         @id @default(uuid())
+  purchaseNumber String         @unique
+  supplierId     String
+  purchaseDate   DateTime       @default(now())
+  status         PurchaseStatus @default(RECEIVED)
+  totalAmount    Float          @default(0.0)
+  notes          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  supplier Supplier       @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items    PurchaseItem[]
+
+  @@index([purchaseNumber])
+  @@index([supplierId])
+  @@index([purchaseDate])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id            String   @id @default(uuid())
+  purchaseId    String
+  medicineId    String
+  batchNumber   String
+  expiryDate    DateTime
+  quantity      Int
+  purchasePrice Float    @default(0.0)
+  sellingPrice  Float    @default(0.0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseId])
+  @@index([medicineId])
+  @@map("purchase_items")
+}
+
+model StockTransaction {
+  id            String               @id @default(uuid())
+  medicineId    String
+  batchId       String
+  type          StockTransactionType
+  quantity      Int
+  referenceType String?
+  referenceId   String?
+  performedById String?
+  notes         String?
+  createdAt     DateTime             @default(now())
+
+  medicine    Medicine      @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  batch       MedicineBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  performedBy User?         @relation("PerformedTransactions", fields: [performedById], references: [id], onDelete: SetNull)
+
+  @@index([medicineId])
+  @@index([batchId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("stock_transactions")
+}
+
+model Dispensing {
+  id               String           @id @default(uuid())
+  dispensingNumber String           @unique
+  prescriptionId   String
+  patientId        String
+  dispensedById    String?
+  dispensedAt      DateTime         @default(now())
+  status           DispensingStatus @default(DISPENSED)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  prescription Prescription     @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  patient      Patient          @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  dispensedBy  User?            @relation("DispensedBy", fields: [dispensedById], references: [id], onDelete: SetNull)
+  items        DispensingItem[]
+
+  @@index([dispensingNumber])
+  @@index([prescriptionId])
+  @@index([patientId])
+  @@index([dispensedAt])
+  @@map("dispensings")
+}
+
+model DispensingItem {
+  id                 String   @id @default(uuid())
+  dispensingId       String
+  prescriptionItemId String
+  medicineId         String
+  batchId            String
+  quantity           Int
+  unitPrice          Float    @default(0.0)
+  totalPrice         Float    @default(0.0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  dispensing       Dispensing       @relation(fields: [dispensingId], references: [id], onDelete: Cascade)
+  prescriptionItem PrescriptionItem @relation(fields: [prescriptionItemId], references: [id], onDelete: Restrict)
+  medicine         Medicine         @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  batch            MedicineBatch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@index([dispensingId])
+  @@index([prescriptionItemId])
+  @@index([medicineId])
+  @@index([batchId])
+  @@map("dispensing_items")
 }
