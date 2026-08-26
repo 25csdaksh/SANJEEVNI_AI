@@ -1,13 +1,17 @@
 import React from 'react';
-import { cn } from '../../lib/utils';
+import { cn } from '../lib/utils';
 
-export const Card: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className, children, ...props }) => (
+export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
+  children: React.ReactNode;
+}
+
+export const Card: React.FC<CardProps> = ({ className, children, ...props }) => (
   <div className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-6', className)} {...props}>
     {children}
   </div>
 );
 
-export const CardHeader: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className, children, ...props }) => (
+export const CardHeader: React.FC<CardProps> = ({ className, children, ...props }) => (
   <div className={cn('flex flex-col space-y-1.5 pb-4 border-b border-slate-100', className)} {...props}>
     {children}
   </div>
@@ -25,7 +29,7 @@ export const CardDescription: React.FC<React.HTMLAttributes<HTMLParagraphElement
   </p>
 );
 
-export const CardContent: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className, children, ...props }) => (
+export const CardContent: React.FC<CardProps> = ({ className, children, ...props }) => (
   <div className={cn('pt-4', className)} {...props}>
     {children}
   </div>

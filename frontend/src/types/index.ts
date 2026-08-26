@@ -5,7 +5,14 @@ export interface ApiResponse<T = unknown> {
   error?: unknown;
 }
 
-export interface HealthCheckResponse {
+export interface HealthStatus {
   success: boolean;
   message: string;
+}
+
+export interface NavItem {
+  label: string;
+  href: string;
+  iconName?: string;
+  badge?: string;
 }
