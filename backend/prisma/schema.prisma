@@ -35,6 +35,41 @@ enum PrescriptionStatus {
   CANCELLED
 }
 
+enum SampleType {
+  BLOOD
+  URINE
+  STOOL
+  SWAB
+  SALIVA
+  SERUM
+  PLASMA
+  OTHER
+}
+
+enum LabOrderStatus {
+  ORDERED
+  SAMPLE_COLLECTED
+  PROCESSING
+  PARTIALLY_COMPLETED
+  COMPLETED
+  CANCELLED
+}
+
+enum LabItemStatus {
+  ORDERED
+  SAMPLE_COLLECTED
+  PROCESSING
+  RESULT_ENTERED
+  VERIFIED
+  CANCELLED
+}
+
+enum LabPriority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
 model User {
   id               String   @id @default(uuid())
   firstName        String
@@ -48,10 +83,11 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  role         Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
-  patient      Patient?
-  doctor       Doctor?
-  appointments Appointment[] @relation("CreatedAppointments")
+  role               Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  patient            Patient?
+  doctor             Doctor?
+  appointments       Appointment[] @relation("CreatedAppointments")
+  verifiedLabResults LabResult[]   @relation("VerifiedResults")
 
   @@index([email])
   @@index([roleId])
@@ -111,6 +147,7 @@ model Patient {
   appointments   Appointment[]
   medicalRecords MedicalRecord[]
   prescriptions  Prescription[]
+  labOrders      LabOrder[]
 
   @@index([patientId])
   @@index([phone])
@@ -133,6 +170,7 @@ model Doctor {
   appointments   Appointment[]
   medicalRecords MedicalRecord[]
   prescriptions  Prescription[]
+  labOrders      LabOrder[]
 
   @@index([doctorId])
   @@index([specialization])
@@ -178,6 +216,7 @@ model Appointment {
   createdBy     User           @relation("CreatedAppointments", fields: [createdById], references: [id], onDelete: Restrict)
   medicalRecord MedicalRecord?
   prescriptions Prescription[]
+  labOrders     LabOrder[]
 
   @@index([patientId])
   @@index([doctorId])
@@ -216,6 +255,7 @@ model MedicalRecord {
   doctor       Doctor        @relation(fields: [doctorId], references: [id], onDelete: Restrict)
   appointment  Appointment   @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
   prescription Prescription?
+  labOrders    LabOrder[]
 
   @@index([patientId])
   @@index([doctorId])
@@ -275,4 +315,118 @@ model PrescriptionItem {
   @@index([prescriptionId])
   @@index([medicineName])
   @@map("prescription_items")
+}
+
+model LabTestCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tests LabTest[]
+
+  @@index([name])
+  @@map("lab_test_categories")
+}
+
+model LabTest {
+  id             String     @id @default(uuid())
+  testCode       String     @unique
+  name           String
+  description    String?
+  categoryId     String
+  sampleType     SampleType @default(BLOOD)
+  turnaroundTime String?
+  price          Float      @default(0.0)
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  category LabTestCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems LabOrderItem[]
+
+  @@index([testCode])
+  @@index([categoryId])
+  @@index([name])
+  @@map("lab_tests")
+}
+
+model LabOrder {
+  id                 String         @id @default(uuid())
+  orderNumber        String         @unique
+  patientId          String
+  doctorId           String
+  appointmentId      String
+  medicalRecordId    String
+  status             LabOrderStatus @default(ORDERED)
+  priority           LabPriority    @default(ROUTINE)
+  clinicalNotes      String?
+  cancellationReason String?
+  orderedAt          DateTime       @default(now())
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  patient       Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor        Doctor         @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  appointment   Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  medicalRecord MedicalRecord  @relation(fields: [medicalRecordId], references: [id], onDelete: Restrict)
+  items         LabOrderItem[]
+
+  @@index([orderNumber])
+  @@index([patientId])
+  @@index([doctorId])
+  @@index([appointmentId])
+  @@index([medicalRecordId])
+  @@index([status])
+  @@index([priority])
+  @@index([orderedAt])
+  @@map("lab_orders")
+}
+
+model LabOrderItem {
+  id                 String        @id @default(uuid())
+  labOrderId         String
+  labTestId          String
+  status             LabItemStatus @default(ORDERED)
+  sampleType         SampleType
+  sampleCollectedAt  DateTime?
+  collectedById      String?
+  collectionNotes    String?
+  resultEnteredAt    DateTime?
+  resultEnteredById  String?
+  resultVerifiedAt   DateTime?
+  resultVerifiedById String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  labOrder LabOrder   @relation(fields: [labOrderId], references: [id], onDelete: Cascade)
+  labTest  LabTest    @relation(fields: [labTestId], references: [id], onDelete: Restrict)
+  result   LabResult?
+
+  @@index([labOrderId])
+  @@index([labTestId])
+  @@index([status])
+  @@map("lab_order_items")
+}
+
+model LabResult {
+  id             String    @id @default(uuid())
+  labOrderItemId String    @unique
+  resultValue    String
+  unit           String?
+  referenceRange String?
+  interpretation String?
+  remarks        String?
+  verifiedById   String?
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  labOrderItem LabOrderItem @relation(fields: [labOrderItemId], references: [id], onDelete: Cascade)
+  verifiedBy   User?        @relation("VerifiedResults", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([labOrderItemId])
+  @@map("lab_results")
 }
